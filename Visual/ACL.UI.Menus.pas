@@ -3079,6 +3079,7 @@ begin
       begin
         CloseMenuImmediatelly(Wnd);
         if not FInLoop then Wnd.Hide;
+        Result := Wnd <> AWnd; // меню прибилось, inherited вызывать нельзя
       end;
   end;
 end;
