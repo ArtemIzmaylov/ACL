@@ -81,6 +81,7 @@ type
     FBlurSize: Integer;
     FColor: TAlphaColor;
     FDirection: TACLMarginPart;
+    FFillBehind: Boolean;
     FSize: Integer;
 
     FOnChange: TNotifyEvent;
@@ -94,10 +95,12 @@ type
     function GetBlur: Integer; virtual;
     function GetColor: TAlphaColor; virtual;
     function GetDirection: TACLMarginPart; virtual;
+    function GetFillBehind: Boolean; virtual;
     function GetSize: Integer; virtual;
     procedure SetBlur(AValue: Integer); virtual;
     procedure SetColor(AValue: TAlphaColor); virtual;
     procedure SetDirection(AValue: TACLMarginPart); virtual;
+    procedure SetFillBehind(AValue: Boolean); virtual;
     procedure SetSize(AValue: Integer); virtual;
   public
     constructor Create(AChangeEvent: TNotifyEvent);
@@ -109,6 +112,7 @@ type
     property Blur: Integer read GetBlur write SetBlur;
     property Color: TAlphaColor read GetColor write SetColor;
     property Direction: TACLMarginPart read GetDirection write SetDirection;
+    property FillBehind: Boolean read GetFillBehind write SetFillBehind default True;
     property Size: Integer read GetSize write SetSize;
   end;
 
@@ -1095,6 +1099,7 @@ begin
   begin
     Color := TACLFontShadow(Source).Color;
     Direction := TACLFontShadow(Source).Direction;
+    FillBehind := TACLFontShadow(Source).FillBehind;
     Size := TACLFontShadow(Source).Size;
     Blur := TACLFontShadow(Source).Blur;
   end;
@@ -1106,6 +1111,7 @@ begin
     (TACLFontShadow(Obj).Blur = Blur) and
     (TACLFontShadow(Obj).Color = Color) and
     (TACLFontShadow(Obj).Size = Size) and
+    (TACLFontShadow(Obj).FillBehind = FillBehind) and
     (TACLFontShadow(Obj).Direction = Direction);
 end;
 
@@ -1143,6 +1149,7 @@ procedure TACLFontShadow.Reset;
 begin
   FColor := TAlphaColor.None;
   FDirection := mzRightBottom;
+  FFillBehind := True;
   FBlur := 0;
   FBlurSize := 0;
   FSize := 1;
@@ -1185,6 +1192,11 @@ begin
       Result := Size;
 end;
 
+function TACLFontShadow.GetFillBehind: Boolean;
+begin
+  Result := FFillBehind;
+end;
+
 function TACLFontShadow.GetSize: Integer;
 begin
   Result := FSize;
@@ -1219,6 +1231,15 @@ begin
   end;
 end;
 
+procedure TACLFontShadow.SetFillBehind(AValue: Boolean);
+begin
+  if FFillBehind <> AValue then
+  begin
+    FFillBehind := AValue;
+    Changed;
+  end;
+end;
+
 procedure TACLFontShadow.SetSize(AValue: Integer);
 begin
   AValue := MinMax(AValue, 1, 3);
@@ -1237,6 +1258,7 @@ var
   FGammaTableInitialized: Boolean;
   FTextBlur: TACLBlurFilter;
   FTextBuffer: TACLDib;
+  FTextBufferMask: TACLDibMask;
 
 function CanDrawText32(ACanvas: TCanvas; const AText: string;
   const ARect: TRect; AFont: TACLFont): Boolean; inline;
@@ -1303,9 +1325,9 @@ procedure DrawText32Core(const AText: PChar; ALength, AWidth, AHeight: Integer;
   end;
 
 var
-  LPoint: TPoint;
-  LTextColor: TACLPixel32;
   I, J: Integer;
+  LHideShadowBehindText: Boolean;
+  LPoint: TPoint;
 begin
   if (AWidth <= 0) or (AHeight <= 0) then
     Exit;
@@ -1322,6 +1344,18 @@ begin
   if AFont.Shadow.Assigned then
   begin
     FTextBuffer.Reset;
+
+    LHideShadowBehindText := (AFont.ColorAlpha > 0) and
+      (AFont.ColorAlpha < 255) and not AFont.Shadow.FillBehind;
+    if LHideShadowBehindText then
+    begin
+      Text32Output(FTextBuffer.Canvas, ATextOffset);
+      Text32RecoverAlpha(FTextBuffer, TACLPixel32.Create(AFont.Color));
+      FTextBuffer.InvertAlpha;
+      if FTextBufferMask = nil then
+        FTextBufferMask := TACLDibMask.Create;
+      FTextBufferMask.Init(FTextBuffer);
+    end;
 
     if AFont.Shadow.Direction = mzClient then
     begin
@@ -1341,15 +1375,16 @@ begin
     end;
     Text32ApplyBlur(FTextBuffer, AFont.Shadow);
     Text32RecoverAlpha(FTextBuffer, TACLPixel32.Create(AFont.Shadow.Color));
+    if LHideShadowBehindText then
+      FTextBufferMask.Apply(FTextBuffer);
     ADrawProc(FTextBuffer);
   end;
 
-  LTextColor := TACLPixel32.Create(acGetActualColor(AFont.Color, clBlack), AFont.ColorAlpha);
-  if LTextColor.A > 0 then
+  if AFont.ColorAlpha > 0 then
   begin
     FTextBuffer.Reset;
     Text32Output(FTextBuffer.Canvas, ATextOffset);
-    Text32RecoverAlpha(FTextBuffer, LTextColor);
+    Text32RecoverAlpha(FTextBuffer, TACLPixel32.Create(AFont.Color, AFont.ColorAlpha));
     ADrawProc(FTextBuffer);
   end;
 end;
@@ -3930,6 +3965,7 @@ end;
 initialization
 
 finalization
+  FreeAndNil(FTextBufferMask);
   FreeAndNil(FTextBuffer);
   FreeAndNil(FTextBlur);
 end.

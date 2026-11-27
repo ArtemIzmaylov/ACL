@@ -411,6 +411,7 @@ type
     procedure ApplyTint(const AColor: TColor); overload;
     procedure Blur(ARadius: Integer);
     procedure Flip(AHorizontally, AVertically: Boolean); inline;
+    procedure InvertAlpha;
     procedure MakeDisabled(AIgnoreMask: Boolean = False);
     procedure MakeMirror(ASize: Integer);
     procedure MakeOpaque; overload;
@@ -3319,6 +3320,19 @@ begin
   end
   else
     Result := False;
+end;
+
+procedure TACLBaseDib.InvertAlpha;
+var
+  I: Integer;
+  Q: PACLPixel32;
+begin
+  Q := Colors;
+  for I := 0 to ColorCount - 1 do
+  begin
+    Q^.A := not Q^.A;
+    Inc(Q);
+  end;
 end;
 
 function TACLBaseDib.IsPremultiplied: Boolean;
