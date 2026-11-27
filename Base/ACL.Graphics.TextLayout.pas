@@ -733,10 +733,7 @@ procedure DrawText32(ACanvas: TCanvas; const R: TRect; AText: string;
   AFont: TACLFont; AAlignment: TAlignment = taLeftJustify;
   AVertAlignment: TVerticalAlignment = taVerticalCenter; AEndEllipsis: Boolean = True);
 procedure DrawText32Core(const AText: PChar; ALength, AWidth, AHeight: Integer;
-  AFont: TACLFont; const ATextOffset: TPoint; ATextDuplicateIndent: Integer;
-  ADrawProc: TProc<TACLDib>);
-procedure DrawText32Duplicated(ACanvas: TCanvas; const R: TRect;
-  const AText: string; const ATextOffset: TPoint; ADuplicateOffset: Integer; AFont: TACLFont);
+  AFont: TACLFont; const ATextOffset: TPoint; ADrawProc: TProc<TACLDib>);
 {$ENDREGION}
 implementation
 
@@ -1314,16 +1311,7 @@ begin
 end;
 
 procedure DrawText32Core(const AText: PChar; ALength, AWidth, AHeight: Integer;
-  AFont: TACLFont; const ATextOffset: TPoint; ATextDuplicateIndent: Integer;
-  ADrawProc: TProc<TACLDib>);
-
-  procedure Text32Output(ACanvas: TCanvas; const AOffset: TPoint);
-  begin
-    acTextOut(ACanvas, AOffset.X, AOffset.Y, AText, ALength, nil);
-    if ATextDuplicateIndent > 0 then
-      acTextOut(ACanvas, AOffset.X + ATextDuplicateIndent, AOffset.Y, AText, ALength, nil);
-  end;
-
+  AFont: TACLFont; const ATextOffset: TPoint; ADrawProc: TProc<TACLDib>);
 var
   I, J: Integer;
   LHideShadowBehindText: Boolean;
@@ -1349,7 +1337,7 @@ begin
       (AFont.ColorAlpha < 255) and not AFont.Shadow.FillBehind;
     if LHideShadowBehindText then
     begin
-      Text32Output(FTextBuffer.Canvas, ATextOffset);
+      acTextOut(FTextBuffer.Canvas, ATextOffset.X, ATextOffset.Y, AText, ALength, nil);
       Text32RecoverAlpha(FTextBuffer, TACLPixel32.Create(AFont.Color));
       FTextBuffer.InvertAlpha;
       if FTextBufferMask = nil then
@@ -1362,7 +1350,7 @@ begin
       for I := -AFont.Shadow.Size to AFont.Shadow.Size do
       for J := -AFont.Shadow.Size to AFont.Shadow.Size do
         if I <> J then
-          Text32Output(FTextBuffer.Canvas, ATextOffset + Point(I, J));
+          acTextOut(FTextBuffer.Canvas, ATextOffset.X + I, ATextOffset.Y + J, AText, ALength, nil);
     end
     else
     begin
@@ -1370,7 +1358,7 @@ begin
       for I := 1 to AFont.Shadow.Size do
       begin
         LPoint := LPoint + TACLFontShadow.Offsets[AFont.Shadow.Direction];
-        Text32Output(FTextBuffer.Canvas, LPoint);
+        acTextOut(FTextBuffer.Canvas, LPoint.X, LPoint.Y, AText, ALength, nil);
       end;
     end;
     Text32ApplyBlur(FTextBuffer, AFont.Shadow);
@@ -1383,7 +1371,7 @@ begin
   if AFont.ColorAlpha > 0 then
   begin
     FTextBuffer.Reset;
-    Text32Output(FTextBuffer.Canvas, ATextOffset);
+    acTextOut(FTextBuffer.Canvas, ATextOffset.X, ATextOffset.Y, AText, ALength, nil);
     Text32RecoverAlpha(FTextBuffer, TACLPixel32.Create(AFont.Color, AFont.ColorAlpha));
     ADrawProc(FTextBuffer);
   end;
@@ -1408,25 +1396,10 @@ begin
     Inc(LTextSize.cx, LTextExtends.MarginsWidth);
     LTextOffset := acTextAlign(R, LTextSize, AAlignment, AVertAlignment);
     DrawText32Core(PChar(AText), Length(AText),
-      LTextSize.cx, LTextSize.cy, AFont, LTextExtends.TopLeft, 0,
+      LTextSize.cx, LTextSize.cy, AFont, LTextExtends.TopLeft,
       procedure (ABuffer: TACLDib)
       begin
         ABuffer.DrawBlend(ACanvas, LTextOffset);
-      end);
-  end;
-end;
-
-procedure DrawText32Duplicated(ACanvas: TCanvas; const R: TRect;
-  const AText: string; const ATextOffset: TPoint; ADuplicateOffset: Integer;
-  AFont: TACLFont);
-begin
-  if CanDrawText32(ACanvas, AText, R, AFont) then
-  begin
-    DrawText32Core(PChar(AText), Length(AText), R.Width, R.Height, AFont,
-      ATextOffset + AFont.TextExtends.TopLeft, ADuplicateOffset,
-      procedure (ABuffer: TACLDib)
-      begin
-        ABuffer.DrawBlend(ACanvas, R.TopLeft);
       end);
   end;
 end;
@@ -3492,7 +3465,7 @@ procedure TACLTextLayoutCanvasRender32.DrawText(
   ABlock: TACLTextLayoutBlockText; X, Y: Integer);
 begin
   DrawText32Core(ABlock.Text, ABlock.TextLength,
-    ABlock.FWidth, ABlock.FHeight, FFont, NullPoint, 0,
+    ABlock.FWidth, ABlock.FHeight, FFont, NullPoint,
     procedure (ABuffer: TACLDib)
     begin
       ABuffer.DrawBlend(Canvas, Point(X, Y));
@@ -3501,7 +3474,7 @@ end;
 
 procedure TACLTextLayoutCanvasRender32.DrawUnderline(const R: TRect);
 begin
-  DrawText32Core(' ', 1, R.Width, R.Height, FFont, NullPoint, 0,
+  DrawText32Core(' ', 1, R.Width, R.Height, FFont, NullPoint,
     procedure (ABuffer: TACLDib)
     begin
       ABuffer.DrawBlend(Canvas, R.TopLeft);
