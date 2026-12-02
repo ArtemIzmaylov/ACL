@@ -3656,7 +3656,7 @@ begin
     if PeekMessage(Msg, 0, 0, 0, PM_REMOVE) then
     begin
       case Msg.message of
-        CM_RELEASE, WM_CLOSE, WM_QUIT:
+        WM_CLOSE, WM_QUIT:
           CloseMenu;
         WM_MOUSEHWHEEL, WM_MOUSEWHEEL:
           Msg.hwnd := Popups.Peek.Handle;
