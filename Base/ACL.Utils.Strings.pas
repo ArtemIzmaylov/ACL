@@ -2751,11 +2751,11 @@ end;
 
 class function TACLEncodings.Get(const Name: string): TEncoding;
 begin
-  if acSameText(Name, 'utf-16be') then
+  if acSameText(Name, 'utf-16be') or acSameText(Name, 'utf16be') then
     Exit(TEncoding.BigEndianUnicode);
-  if acSameText(Name, 'utf-16') then
+  if acSameText(Name, 'utf-16') or acSameText(Name, 'utf16') then
     Exit(TEncoding.Unicode);
-  if acSameText(Name, 'utf-8') then
+  if acSameText(Name, 'utf-8') or acSameText(Name, 'utf8') then
     Exit(TEncoding.UTF8);
 {$IFDEF FPC}
   Result := Get(CodePageNameToCodePage(Name));
