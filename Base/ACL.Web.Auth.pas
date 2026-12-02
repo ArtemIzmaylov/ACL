@@ -141,7 +141,7 @@ var
   LParts: TStringDynArray;
 begin
   Result.Reset;
-  LData := TACLMimecode.DecodeString(AStr);
+  LData := acUString(TACLMimecode.DecodeString(AStr));
   acCryptStringXOR(LData, 'TAuthToken');
   acSplitString(acString(LData), #9, LParts);
   if Length(LParts) > 3 then

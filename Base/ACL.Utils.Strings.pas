@@ -274,7 +274,7 @@ type
     class function Decode(const ACode: AnsiString): TBytesStream; overload; inline;
     class function Decode(const ACode: UnicodeString): TBytesStream; overload; inline;
     class function Decode(ACode: PChar; ACount: Integer): TBytesStream; overload; virtual; abstract;
-    class function DecodeString(const ACode: string): UnicodeString;
+    class function DecodeString(const ACode: string): string;
     // Encoding
     class function Encode(ABytes: PByte; ACount: Integer): string; overload;
     class function Encode(ACapacity: NativeUInt = 0): TEncoder; overload; virtual; abstract;
@@ -3729,7 +3729,7 @@ end;
 //  end;
 //end;
 
-class function TACLBinToTextEncoding.DecodeString(const ACode: string): UnicodeString;
+class function TACLBinToTextEncoding.DecodeString(const ACode: string): string;
 var
   LStream: TBytesStream;
 begin
@@ -3739,7 +3739,11 @@ begin
     LStream := Decode(ACode);
     if LStream <> nil then
     try
+    {$IFDEF UNICODE}
       Result := TEncoding.UTF8.GetString(LStream.Bytes, 0, LStream.Size);
+    {$ELSE}
+      Result := acMakeString(PChar(@LStream.Bytes[0]), LStream.Size);
+    {$ENDIF}
     finally
       LStream.Free;
     end;
@@ -3799,12 +3803,18 @@ end;
 
 class function TACLBinToTextEncoding.EncodeString(const AValue: AnsiString): string;
 begin
-  Result := Encode(PByte(PAnsiChar(AValue)), Length(AValue));
+  if AValue <> '' then
+    Result := Encode(PByte(PAnsiChar(AValue)), Length(AValue))
+  else
+    Result := '';
 end;
 
 class function TACLBinToTextEncoding.EncodeString(const AValue: UnicodeString): string;
 begin
-  Result := EncodeString(acEncodeUtf8(AValue));
+  if AValue <> '' then
+    Result := EncodeString(acEncodeUtf8(AValue))
+  else
+    Result := '';
 end;
 
 { TACLBinToTextEncoding.TEncoder }
