@@ -114,7 +114,9 @@ type
     function ReadFont(const AKey: string; AFont: TFont): Boolean;
   {$ENDIF}
     // Writing
-    procedure Merge(ASource: TACLIniFileSection; AOverwriteExisting: Boolean = True);
+    procedure Merge(const ASource: string; AOverwriteExisting: Boolean = True); overload;
+    procedure Merge(const ASource: TACLIniFileSection; AOverwriteExisting: Boolean = True); overload;
+    procedure Merge(const ASource: TACLStringList; AOverwriteExisting: Boolean = True); overload;
     procedure WriteBool(const AKey: string; const AValue: Boolean); overload;
     procedure WriteBool(const AKey: string; const AValue, ADefaultValue: Boolean); overload;
     procedure WriteEnum<T>(const AKey: string; const AValue: T); overload;
@@ -770,7 +772,19 @@ begin
     Result := '';
 end;
 
-procedure TACLIniFileSection.Merge(ASource: TACLIniFileSection; AOverwriteExisting: Boolean);
+procedure TACLIniFileSection.Merge(const ASource: string; AOverwriteExisting: Boolean);
+var
+  LList: TACLStringList;
+begin
+  LList := TACLStringList.Create(ASource, True);
+  try
+    Merge(LList, AOverwriteExisting);
+  finally
+    LList.Free
+  end;
+end;
+
+procedure TACLIniFileSection.Merge(const ASource: TACLIniFileSection; AOverwriteExisting: Boolean);
 var
   I: Integer;
   LSource: PACLIniFileEntry;
@@ -792,6 +806,19 @@ begin
     end
     else
       AddPair(LSource^.Key, LSource^.Value, LSource^.KeyHash);
+  end;
+end;
+
+procedure TACLIniFileSection.Merge(const ASource: TACLStringList; AOverwriteExisting: Boolean);
+var
+  I: Integer;
+  LName: string;
+begin
+  for I := 0 to ASource.Count - 1 do
+  begin
+    LName := ASource.Names[I];
+    if AOverwriteExisting or not Exists(LName) then
+      Values[LName] := ASource.ValueFromIndex[I]
   end;
 end;
 
