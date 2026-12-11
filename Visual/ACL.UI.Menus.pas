@@ -32,6 +32,7 @@ uses
   Winapi.OleAcc,
   Winapi.ShellApi,
   Winapi.Windows,
+  System.Actions,
 {$ENDIF}
   // System
   {System.}Classes,
@@ -500,7 +501,7 @@ type
 
     procedure DoGrabInput;
     procedure DoShowPopupDelayed(Sender: TObject);
-    function DoShowPopup(AWnd: TACLMenuPopupWindow): Boolean;
+    function DoShowPopup(AWnd: TACLMenuPopupWindow; AActionType: TACLControlActionType): Boolean;
     function GetMenuHint(AItem: TMenuItem): string;
     function IsInStack(const AInfo: TACLMenuWindow.TItemInfo): Boolean;
     procedure SetDelayWnd(AWnd: TACLMenuPopupWindow);
@@ -935,10 +936,12 @@ end;
 
 function TMenuItemHelper.IsCheckable: Boolean;
 var
-  Intf: IACLMenuItemCheckable;
+  LActn: TContainedAction;
+  LIntf: IACLMenuItemCheckable;
 begin
   Result := Checked or AutoCheck or RadioItem or
-    (QueryInterface(IACLMenuItemCheckable, Intf) = 0);
+    (Safe.Cast(Action, TContainedAction, LActn) and LActn.AutoCheck) or
+    (QueryInterface(IACLMenuItemCheckable, LIntf) = 0);
 end;
 
 procedure TMenuItemHelper.PrepareForShowing;
@@ -2946,17 +2949,30 @@ begin
     Application.CancelHint;
 end;
 
-function TACLMenuPopupLooper.DoShowPopup(AWnd: TACLMenuPopupWindow): Boolean;
+function TACLMenuPopupLooper.DoShowPopup(AWnd: TACLMenuPopupWindow;
+  AActionType: TACLControlActionType): Boolean;
 var
   LItem: TACLMenuWindow.TItemInfo;
-  LWnd: TACLMenuPopupWindow;
+  LSubMenuWnd: TACLMenuPopupWindow;
 begin
   // Всегда и первым!
   SetDelayWnd(nil);
 
   // До того, как начнем схлопывать меню из стэка
-  if AWnd.HasSelection and IsInStack(AWnd.SelectedItemInfo) then
-    Exit(True);
+  if AWnd.HasSelection then
+  begin
+    LItem := AWnd.SelectedItemInfo;
+    if IsInStack(LItem) then
+    begin
+      // Если Item в режиме AutoCheck - требуем явного нажатия на элемент
+      if (AActionType <> ccatNone) and LItem.Item.IsCheckable then
+      begin
+        LItem.Item.Click;
+        AWnd.Invalidate;
+      end;
+      Exit(True);
+    end;
+  end;
 
   // Дальше все стандартно
   while (FPopups.Count > 1) and (FPopups.Peek <> AWnd) do
@@ -2966,16 +2982,22 @@ begin
   LItem := AWnd.SelectedItemInfo;
   if (LItem <> nil) and (LItem.Item <> nil) and AWnd.HasSubItems(LItem.Item) then
   begin
-    LItem.Item.Click;
-    LWnd := GetPopupWindowClass(Wnd.Style).Create(AWnd, LItem);
-    if LWnd.Items.Count > 0 then
+    // Если Item в режиме AutoCheck - требуем явного нажатия на элемент
+    if (AActionType <> ccatNone) or not LItem.Item.IsCheckable then
     begin
-      FPopups.Push(LWnd);
-      LWnd.Popup(NullRect);
+      LItem.Item.Click;
+      AWnd.Invalidate;
+    end;
+
+    LSubMenuWnd := GetPopupWindowClass(Wnd.Style).Create(AWnd, LItem);
+    if LSubMenuWnd.Items.Count > 0 then
+    begin
+      FPopups.Push(LSubMenuWnd);
+      LSubMenuWnd.Popup(NullRect);
       Result := True;
     end
     else
-      LWnd.Free;
+      LSubMenuWnd.Free;
   end;
   DoGrabInput;
 end;
@@ -2987,7 +3009,7 @@ begin
     if (FDelayWnd <> nil) and FDelayWnd.HasSelection and
        (FDelayWndIndex = FDelayWnd.SelectedItemIndex)
     then
-      DoShowPopup(FDelayWnd);
+      DoShowPopup(FDelayWnd, ccatNone);
   finally
     SetDelayWnd(nil);
   end;
@@ -3066,7 +3088,7 @@ begin
       DoGrabInput;
 
     CM_MENUCLICKED:
-      Result := DoShowPopup(AWnd);
+      Result := DoShowPopup(AWnd, TACLControlActionType(AMsg.WParam));
 
     CM_MENUSELECTED:
       begin
