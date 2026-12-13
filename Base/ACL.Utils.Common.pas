@@ -25,6 +25,9 @@ uses
   LCLType,
   Process,
 {$ENDIF}
+{$IFDEF LCLGtk3}
+  LazGLib2,
+{$ENDIF}
 {$IFDEF MSWINDOWS}
   Winapi.PsAPI,
   Winapi.Windows,
@@ -292,7 +295,7 @@ end;
 function acOSGetDescription: string;
 var
   LBuilder: TStringBuilder;
-{$IFDEF LINUX}
+{$IF DEFINED(LINUX) AND NOT DEFINED(LCLGtk3)}
   LData: TStrings;
   LDescription: string;
   LRelease: string;
@@ -310,7 +313,9 @@ begin
     {$ENDIF}
       LBuilder.Append(' / ');
 
-    {$IFDEF LINUX}
+    {$IFDEF LCLGtk3}
+      LBuilder.Append(Trim(g_get_os_info('PRETTY_NAME')));
+    {$ELSEIF DEFINED(LINUX)}
       LData := TStringList.Create;
       try
         LData.NameValueSeparator := ':';

@@ -90,6 +90,7 @@ type
     class procedure SetColorSchema(const AValue: TACLColorSchema); static;
     class procedure SetColorSchemaUseNative(AValue: Boolean); static;
     class procedure SetDarkMode(AValue: TACLBoolean); static;
+    class procedure SetDesktopId(const AValue: string); static;
     class procedure SetTargetDPI(AValue: Integer); static;
   protected
     class procedure Changed(AChanges: TACLApplicationChanges);
@@ -131,7 +132,7 @@ type
     class property TargetDPI: Integer read FTargetDPI write SetTargetDPI;
     class property Version: string read FVersion write FVersion;
     // Linux only: application://<desktop-id>.desktop
-    class property DesktopId: string read FDesktopId write FDesktopId;
+    class property DesktopId: string read FDesktopId write SetDesktopId;
   end;
 
   { TACLApplicationController }
@@ -171,7 +172,9 @@ begin
   CatchExceptions := DefaultCatchExceptions;
   FChangeAggregator := TACLTimer.CreateEx(DelayedChangeHandler, 100);
   FGlobalSettings := TGlobalSettings.Create(FChangeAggregator.Restart);
-  FDesktopId := acLowerCase(acExtractFileNameWithoutExt(acSelfExeName));
+{$IFDEF LINUX}
+  FDesktopId := StrPas(g_get_prgname());
+{$ENDIF}
   UpdateColorSet;
 end;
 
@@ -418,7 +421,7 @@ begin
     Changed(LChanges);
 end;
 
-class function TACLApplication.GetHandle: HWND;
+class function TACLApplication.GetHandle: TWndHandle;
 begin
   if Application.{%H-}MainFormOnTaskBar then
     Result := Application.MainFormHandle
@@ -498,6 +501,17 @@ begin
   begin
     FDarkMode := AValue;
     UpdateColorSet;
+  end;
+end;
+
+class procedure TACLApplication.SetDesktopId(const AValue: string);
+begin
+  if FDesktopId <> AValue then
+  begin
+    FDesktopId := AValue;
+  {$IFDEF LINUX}
+    g_set_prgname(PChar(FDesktopId));
+  {$ENDIF}
   end;
 end;
 
