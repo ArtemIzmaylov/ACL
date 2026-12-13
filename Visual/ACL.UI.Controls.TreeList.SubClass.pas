@@ -6228,11 +6228,9 @@ begin
       finally
         AKey := 0;
       end;
-
-  else
-    if IncSearch.ProcessKey(AKey, AShift) then
-      AKey := 0;
   end;
+  if IncSearch.ProcessKey(AKey, AShift) then
+    AKey := 0;
   inherited;
 end;
 
