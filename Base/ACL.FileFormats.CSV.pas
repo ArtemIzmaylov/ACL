@@ -6,7 +6,7 @@
 //  Purpose:   CSV Reader/Writer
 //
 //  Author:    Artem Izmaylov
-//             © 2006-2024
+//             © 2006-2026
 //             www.aimp.ru
 //
 //  FPC:       OK
@@ -102,13 +102,21 @@ type
     FSettings: TACLCSVDocumentSettings;
     FStream: TStream;
     FStreamOwnership: TStreamOwnership;
+    FStringBuilder: TACLStringBuilder;
 
     procedure Write(const S: string);
     procedure WriteSeparatorIfNecessary;
   public
-    constructor Create(const AFileName: string; const ASettings: TACLCSVDocumentSettings); overload;
-    constructor Create(const AStream: TStream; const ASettings: TACLCSVDocumentSettings;
-      AStreamOwnership: TStreamOwnership = soReference); overload;
+    constructor Create; overload;
+    constructor Create(const AFileName: string;
+      const ASettings: TACLCSVDocumentSettings); overload;
+    constructor Create(const AStream: TStream;
+      const ASettings: TACLCSVDocumentSettings;
+      const AStreamOwnership: TStreamOwnership = soReference); overload;
+    constructor Create(
+      const AStringBuilder: TACLStringBuilder;
+      const ASettings: TACLCSVDocumentSettings;
+      const AStreamOwnership: TStreamOwnership = soReference); overload;
     destructor Destroy; override;
     procedure NewRow;
     procedure PutValue(const AValue: Boolean); overload;
@@ -117,6 +125,7 @@ type
     procedure PutValue(const AValue: Single); overload;
     procedure PutValue(const AValue: string); overload;
     procedure PutValue(const AValue: Variant); overload;
+    function ToString: string; override;
   end;
 
 implementation
@@ -413,13 +422,20 @@ end;
 
 { TACLCSVDocumentWriter }
 
-constructor TACLCSVDocumentWriter.Create(const AFileName: string; const ASettings: TACLCSVDocumentSettings);
+constructor TACLCSVDocumentWriter.Create;
+begin
+  Create(TACLStringBuilder.Create(1024), TACLCSVDocumentSettings.Default, soOwned);
+end;
+
+constructor TACLCSVDocumentWriter.Create(
+  const AFileName: string; const ASettings: TACLCSVDocumentSettings);
 begin
   Create(TACLFileStream.Create(AFileName, fmCreate), ASettings, soOwned);
 end;
 
 constructor TACLCSVDocumentWriter.Create(const AStream: TStream;
-  const ASettings: TACLCSVDocumentSettings; AStreamOwnership: TStreamOwnership);
+  const ASettings: TACLCSVDocumentSettings;
+  const AStreamOwnership: TStreamOwnership);
 begin
   FSettings := ASettings;
   FStream := AStream;
@@ -427,10 +443,23 @@ begin
   FRowJustStarted := True;
 end;
 
+constructor TACLCSVDocumentWriter.Create(
+  const AStringBuilder: TACLStringBuilder;
+  const ASettings: TACLCSVDocumentSettings;
+  const AStreamOwnership: TStreamOwnership);
+begin
+  FSettings := ASettings;
+  FStringBuilder := AStringBuilder;
+  FStreamOwnership := AStreamOwnership;
+end;
+
 destructor TACLCSVDocumentWriter.Destroy;
 begin
   if FStreamOwnership = soOwned then
+  begin
+    FreeAndNil(FStringBuilder);
     FreeAndNil(FStream);
+  end;
   inherited;
 end;
 
@@ -481,9 +510,19 @@ begin
   Write(FloatToStr(AValue, InvariantFormatSettings));
 end;
 
+function TACLCSVDocumentWriter.ToString: string;
+begin
+  if FStringBuilder <> nil then
+    Exit(FStringBuilder.ToString);
+  Result := '';
+end;
+
 procedure TACLCSVDocumentWriter.Write(const S: string);
 begin
-  FStream.WriteString(S, FSettings.Encoding);
+  if FStringBuilder <> nil then
+    FStringBuilder.Append(S)
+  else
+    FStream.WriteString(S, FSettings.Encoding);
 end;
 
 procedure TACLCSVDocumentWriter.WriteSeparatorIfNecessary;
