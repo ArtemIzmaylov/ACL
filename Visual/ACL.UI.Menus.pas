@@ -936,11 +936,11 @@ end;
 
 function TMenuItemHelper.IsCheckable: Boolean;
 var
-  LActn: TContainedAction;
+  LActn: TCustomAction;
   LIntf: IACLMenuItemCheckable;
 begin
   Result := Checked or AutoCheck or RadioItem or
-    (Safe.Cast(Action, TContainedAction, LActn) and LActn.AutoCheck) or
+    (Safe.Cast(Action, TCustomAction, LActn) and LActn.AutoCheck) or
     (QueryInterface(IACLMenuItemCheckable, LIntf) = 0);
 end;
 
