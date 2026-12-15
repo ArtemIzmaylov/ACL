@@ -99,7 +99,6 @@ type
   {$ENDREGION}
   strict private
     class var FFonts: TACLStringSet;
-    class var FFontsToDelete: TACLStringList;
     class var FLoaderHandle: TObjHandle;
     class var FLock: TACLCriticalSection;
     class var FRegisterCustomFontProc: TRegisterCustomFontProc;
@@ -1198,12 +1197,6 @@ class destructor TACLFontRepository.Destroy;
 begin
   TACLMainThread.Unsubscribe(StartLoaderCore);
   WaitForLoader(True);
-  if FFontsToDelete <> nil then
-  try
-    acDeleteFiles(FFontsToDelete);
-  finally
-    FreeAndNil(FFontsToDelete);
-  end;
   FreeAndNil(FFonts);
   FreeAndNil(FLock);
 end;
@@ -1258,10 +1251,6 @@ end;
 class function TACLFontRepository.RegisterCustomFont(
   AData: TMemoryStream; out AName: string): TObject;
 var
-{$IFDEF LINUX}
-  LAppId: string;
-  LPath: string;
-{$ENDIF}
   LList: TACLObjectList;
 begin
   Result := nil;
@@ -1277,31 +1266,12 @@ begin
     TMemoryFontHandle(Result) := TMemoryFontHandle.Create;
     TMemoryFontHandle(Result).FHandle := LHandle;
   end;
-{$ELSEIF DEFINED(LINUX)}
-  // TODO: FT_New_Memory_Face
-  LAppId := acChangeFileExt(acExtractFileName(Paramstr(0)), '');
-  LPath := acIncludeTrailingPathDelimiter(GetUserDir) + '.local/share/fonts/ttf/' + LAppId + '/';
-  if ForceDirectories(LPath) then
-  begin
-    LPath := LPath + TACLHashMD5.Calculate(AData) + '.ttf';
-    try
-      AData.SaveToFile(LPath);
-      if FFontsToDelete = nil then
-        FFontsToDelete := TACLStringList.Create;
-      FFontsToDelete.Add(LPath);
-    except
-      on E: Exception do
-      begin
-        DeleteFile(LPath);
-        LogEntry(acGeneralLogFileName, 'Fonts', 'RegisterFont(%s: %s) failed', [AName, E.Message]);
-      end;
-    end;
-  end;
 {$ENDIF}
   if Assigned(RegisterCustomFontProc) then
   begin
     LList := TACLObjectList.Create;
-    LList.Add(Result);
+    if Result <> nil then
+      LList.Add(Result);
     RegisterCustomFontProc(LList, AName, AData);
     Result := LList;
   end;

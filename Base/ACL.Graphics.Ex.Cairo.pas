@@ -1345,25 +1345,32 @@ var
   LCairo: pcairo_t;
   LFont: TCairoFontFace;
   LGlyphs: TCairoTextGlyphs;
+  LOrigin: TPoint;
+  LSavedContext: PCairoContext;
+  LSurface: Pcairo_surface_t;
   LWidth: Double;
 begin
   cairo_lock;
   try
     Result := 0;
-    LCairo := TCairoFonts.MeasurerContext;
-    LFont := TCairoFonts.Select(LCairo, ACanvas.Font);
-    if LGlyphs.Init(LCairo, PChar(S), Length(S), LFont) then
+    LCairo := cairo_create_context(ACanvas, LSurface, LOrigin, LSavedContext);
     try
-      Result := LGlyphs.GlyphCount - 1;
-      LWidth := LGlyphs.MeasureWidth(LCairo);
-      while (Result > 0) and (LWidth > AMaxWidth) do
-      begin
-        LWidth := LGlyphs.Glyphs[Result].x;
-        Dec(Result);
+      LFont := TCairoFonts.Select(LCairo, ACanvas.Font);
+      if LGlyphs.Init(LCairo, PChar(S), Length(S), LFont) then
+      try
+        Result := LGlyphs.GlyphCount - 1;
+        LWidth := LGlyphs.MeasureWidth(LCairo);
+        while (Result > 0) and (LWidth > AMaxWidth) do
+        begin
+          LWidth := LGlyphs.Glyphs[Result].x;
+          Dec(Result);
+        end;
+        Result := LGlyphs.Mapping.TextOffsets[Result];
+      finally
+        LGlyphs.Free;
       end;
-      Result := LGlyphs.Mapping.TextOffsets[Result];
     finally
-      LGlyphs.Free;
+      cairo_destroy_context(LCairo, LSurface, LSavedContext);
     end;
   finally
     cairo_unlock;
@@ -1441,13 +1448,16 @@ end;
 
 procedure CairoTextSize(ACanvas: TCanvas; const S: string; AWidth, AHeight: PInteger);
 var
+{$IFDEF ACL_RTL_CAIRO}
+  LBounds: TRect;
+{$ENDIF}
   LCairo: pcairo_t;
   LFont: TCairoFontFace;
   LFontExtents: cairo_font_extents_t;
   LGlyphs: TCairoTextGlyphs;
-{$IFDEF ACL_RTL_CAIRO}
-  LBounds: TRect;
-{$ENDIF}
+  LOrigin: TPoint;
+  LSavedContext: PCairoContext;
+  LSurface: Pcairo_surface_t;
 begin
 {$IFDEF ACL_RTL_CAIRO}
   if acIsBiDirectionalText(PChar(S), Length(S)) then
@@ -1464,22 +1474,26 @@ begin
 
   cairo_lock;
   try
-    LCairo := TCairoFonts.MeasurerContext;
-    LFont := TCairoFonts.Select(LCairo, ACanvas.Font);
-    if AHeight <> nil then
-    begin
-      cairo_font_extents(LCairo, @LFontExtents);
-      AHeight^ := Round(LFontExtents.height);
-    end;
-    if AWidth <> nil then
-    begin
-      AWidth^ := 0;
-      if LGlyphs.Init(LCairo, PChar(S), Length(S), LFont) then
-      try
-        AWidth^ := Round(LGlyphs.MeasureWidth(LCairo));
-      finally
-        LGlyphs.Free;
+    LCairo := cairo_create_context(ACanvas, LSurface, LOrigin, LSavedContext);
+    try
+      LFont := TCairoFonts.Select(LCairo, ACanvas.Font);
+      if AHeight <> nil then
+      begin
+        cairo_font_extents(LCairo, @LFontExtents);
+        AHeight^ := Round(LFontExtents.height);
       end;
+      if AWidth <> nil then
+      begin
+        AWidth^ := 0;
+        if LGlyphs.Init(LCairo, PChar(S), Length(S), LFont) then
+        try
+          AWidth^ := Round(LGlyphs.MeasureWidth(LCairo));
+        finally
+          LGlyphs.Free;
+        end;
+      end;
+    finally
+      cairo_destroy_context(LCairo, LSurface, LSavedContext);
     end;
   finally
     cairo_unlock;

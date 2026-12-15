@@ -729,6 +729,8 @@ procedure acAdvDrawText(ACanvas: TCanvas;
 procedure acExpandPrefixes(var AText: string; var AExFlags: Cardinal; AHide: Boolean);
 
 {$REGION ' DrawText w alpha-channel '}
+function CanDrawText32(ACanvas: TCanvas; const AText: string;
+  const ARect: TRect; AFont: TACLFont): Boolean; inline;
 procedure DrawText32(ACanvas: TCanvas; const R: TRect; AText: string;
   AFont: TACLFont; AAlignment: TAlignment = taLeftJustify;
   AVertAlignment: TVerticalAlignment = taVerticalCenter; AEndEllipsis: Boolean = True);

@@ -56,6 +56,7 @@ uses
   ACL.Hashes,
   ACL.Graphics.Fonts,
   ACL.Threading,
+  ACL.Utils.Stream,
   ACL.Utils.Strings;
 
 const
@@ -88,7 +89,8 @@ type
     Styles: TFontStyles;
     Weight: Integer;
     Width: Integer;
-    class function Create(AFont: TFont): TCairoFontFaceDescriptor; static;
+    class function Create(const AFont: TFont): TCairoFontFaceDescriptor; overload; static;
+    class function Create(const AName: string; AStyle: TFontStyles): TCairoFontFaceDescriptor; overload; static;
     class operator Equal(const Left, Right: TCairoFontFaceDescriptor): Boolean;
   end;
 
@@ -114,16 +116,23 @@ type
   strict private
     FDescriptor: TCairoFontFaceDescriptor;
   {$IFDEF LINUX}
+  strict private type
+    TUserData = TPair<PFT_Face, TObject>;
+    PUserData = ^TUserData;
+  strict private
+    FData: TMemoryStream;
     FFtFace: PFT_Face;
     FHandle: Pcairo_scaled_font_t;
     FPixelSize: Single;
-    class procedure FreeFtFace(AFace: PFT_Face); cdecl; static;
+    procedure CreateCore(AFace: PFT_Face);
+    class procedure FreeFtFace(AData: PUserData); cdecl; static;
   {$ENDIF}
   protected
     procedure Select(ACairo: Pcairo_t);
   public
-    constructor Create(const ADescriptor: TCairoFontFaceDescriptor);
+    constructor Create(const ADescriptor: TCairoFontFaceDescriptor); overload;
   {$IFDEF LINUX}
+    constructor Create(const AData: TMemoryStream); overload;
     destructor Destroy; override;
   {$ENDIF}
     function TextToGlyphs(ACairo: Pcairo_t;
@@ -140,6 +149,7 @@ type
   TCairoFonts = class
   public type
     TCairoFontFaceCache = TACLValueCacheManager<TCairoFontFaceDescriptor, TCairoFontFace>;
+    TCairoFontFaceIndex = TACLDictionary<TCairoFontFaceDescriptor, TCairoFontFace>;
     TCairoFontSubstitutions = TACLFontSubstitutions<TCairoFontFaceDescriptor>;
   {$IFDEF LINUX}
     TFontLibraryHandle = PFT_Library;
@@ -153,20 +163,24 @@ type
     class var FGlyphSubstitutions: TCairoFontSubstitutions;
     class var FLibrary: TFontLibraryHandle;
     class var FLock: TACLCriticalSection;
-    class var FMeasurer: Pcairo_t;
-    class var FMeasurerSurface: Pcairo_surface_t;
     class var FSubstitutions: array[Byte] of TCairoFontFaceDescriptor;
     class var FSubstitutionPos: LongWord;
     class var FUtf8Buffer: PAnsiChar;
     class var FUtf8BufferSize: Integer;
     class procedure EnsureInit;
+  {$IFDEF LINUX}
+  private
+    class var FCustom: TCairoFontFaceIndex;
+    class var FOldProc: TACLFontRepository.TRegisterCustomFontProc;
+    class procedure RegisterCustomFont(
+      AHandles: TACLObjectList; const AName: string; AData: TMemoryStream);
+  {$ENDIF}
   public
     class constructor Create;
     class destructor Destroy;
     // Не должно вызываться вне Lock
     class function DefaultFontName: string;
     class function DefaultFontSize: Integer;
-    class function MeasurerContext: Pcairo_t;
     class function Get(const AFont: TCairoFontFaceDescriptor): TCairoFontFace;
     class function Select(ACairo: Pcairo_t; AFont: TFont): TCairoFontFace; overload;
     class procedure Select(ACairo: Pcairo_t; AFontId: LongWord); overload;
@@ -231,6 +245,9 @@ const
     FC_WIDTH_SEMICONDENSED, FC_WIDTH_NORMAL, FC_WIDTH_SEMIEXPANDED,
     FC_WIDTH_EXPANDED, FC_WIDTH_EXTRAEXPANDED, FC_WIDTH_ULTRAEXPANDED
   );
+
+function FT_New_Memory_Face(lib: PFT_Library; FileBase: PByte; FileSize: FT_Long;
+  FaceIndex: FT_Long; out Face: PFT_Face): FT_Error; cdecl; external FreeTypeDLL name 'FT_New_Memory_Face';
 
 function cairo_ft_font_face_create_for_ft_face(face:PFT_Face; load_flags:longint):Pcairo_font_face_t; cdecl; external LIB_CAIRO;
 function FcPatternAddBool(pattern: PFcPattern; const obj: PChar; b: TFcBool): TFcBool; cdecl; external libfontconfig.DefaultLibName;
@@ -384,7 +401,14 @@ end;
 
 { TCairoFontFaceDescriptor }
 
-class function TCairoFontFaceDescriptor.Create(AFont: TFont): TCairoFontFaceDescriptor;
+class function TCairoFontFaceDescriptor.Create(
+  const AFont: TFont): TCairoFontFaceDescriptor;
+begin
+  Result := Create(AFont.Name, AFont.Style);
+end;
+
+class function TCairoFontFaceDescriptor.Create(
+  const AName: string; AStyle: TFontStyles): TCairoFontFaceDescriptor;
 var
   LFace: string;
 {$IFDEF LINUX}
@@ -392,11 +416,11 @@ var
 {$ENDIF}
 begin
   Result := Default(TCairoFontFaceDescriptor);
-  Result.Styles := AFont.Style * [fsBold, fsItalic]; // Strikeout/Underline рисуются нами
+  Result.Styles := AStyle * [fsBold, fsItalic]; // Strikeout/Underline рисуются нами
   Result.Weight := -1;
   Result.Width := -1;
 
-  LFace := AFont.Name;
+  LFace := AName;
   if (LFace = '') or (LFace = 'default') then
     LFace := TCairoFonts.DefaultFontName;
 
@@ -424,12 +448,12 @@ begin
   end;
 
   if Result.Weight < 0 then
-    Result.Weight := IfThen(fsBold in AFont.Style, FC_WEIGHT_BOLD, FC_WEIGHT_REGULAR);
+    Result.Weight := IfThen(fsBold in AStyle, FC_WEIGHT_BOLD, FC_WEIGHT_REGULAR);
   if Result.Width < 0 then
     Result.Width := FC_WIDTH_NORMAL;
 {$ENDIF}
 
-  Result.Name := acAString(LFace);
+  Result.Name := acAString(acTrim(LFace));
 end;
 
 class operator TCairoFontFaceDescriptor.Equal(const Left, Right: TCairoFontFaceDescriptor): Boolean;
@@ -479,24 +503,56 @@ end;
 constructor TCairoFontFace.Create(const ADescriptor: TCairoFontFaceDescriptor);
 var
   LCode: Integer;
+  LFace: PFT_Face;
+begin
+  FDescriptor := ADescriptor;
+  LCode := FT_New_Face(TCairoFonts.LibraryHandle, PChar(Descriptor.Path), Descriptor.FaceIndex, LFace);
+  if LCode <> 0 then
+    raise EInvalidGraphicOperation.CreateFmt('FT_New_Face(%s) failed (%d).', [Descriptor.Path, LCode]);
+  CreateCore(LFace);
+end;
+
+constructor TCairoFontFace.Create(const AData: TMemoryStream);
+var
+  LCode: Integer;
+  LFace: PFT_Face;
+  LStyle: TFontStyles;
+begin
+  FData := TMemoryStream.CopyOf(AData);
+  LCode := FT_New_Memory_Face(TCairoFonts.LibraryHandle, FData.Memory, FData.Size, 0, LFace);
+  if LCode <> 0 then
+    raise EInvalidGraphicOperation.CreateFmt('FT_New_Memory_Face failed (%d).', [LCode]);
+
+  LStyle := [];
+  if LFace^.style_flags and FT_STYLE_FLAG_BOLD <> 0 then
+    Include(LStyle, fsBold);
+  if LFace^.style_flags and FT_STYLE_FLAG_ITALIC <> 0 then
+    Include(LStyle, fsItalic);
+  FDescriptor := TCairoFontFaceDescriptor.Create(LFace^.family_name, LStyle);
+
+  CreateCore(LFace);
+end;
+
+procedure TCairoFontFace.CreateCore(AFace: PFT_Face);
+var
   LCtmMatrix: cairo_matrix_t;
   LFontFace: Pcairo_font_face_t;
   LFontMatrix: cairo_matrix_t;
   LOptions: Pcairo_font_options_t;
   LSynthesizesFlags: LongWord;
+  LUserData: PUserData;
 begin
+  FFtFace := AFace;
   FPixelSize := 18;
-  FDescriptor := ADescriptor;
-  LCode := FT_New_Face(TCairoFonts.LibraryHandle, PChar(Descriptor.Path), Descriptor.FaceIndex, FFtFace);
-  if LCode <> 0 then
-    raise EInvalidGraphicOperation.CreateFmt('FT_New_Face(%s) failed (%d).', [Descriptor.Path, LCode]);
-
   LOptions := cairo_font_options_create;
   LFontFace := cairo_ft_font_face_create_for_ft_face(FFtFace, 0);
   try
     // The actual contents of the cairo_user_data_key_t struct is never used, and there is no
     // need to initialize the object; only the unique address of a cairo_data_key_t object is used.
-    cairo_font_face_set_user_data(LFontFace, Pcairo_user_data_key_t(Self), FFtFace, @FreeFtFace);
+    New(LUserData);
+    LUserData.Key := FFtFace;
+    LUserData.Value := FData;
+    cairo_font_face_set_user_data(LFontFace, Pcairo_user_data_key_t(Self), LUserData, @FreeFtFace);
 
     cairo_font_options_set_hint_metrics(LOptions, CAIRO_HINT_METRICS_ON);
     cairo_font_options_set_hint_style(LOptions, CAIRO_HINT_STYLE_SLIGHT);
@@ -524,18 +580,28 @@ begin
 end;
 
 destructor TCairoFontFace.Destroy;
+var
+  LUnused: TCairoFontFace;
 begin
-  cairo_scaled_font_destroy(FHandle);
+  if TCairoFonts.FCustom <> nil then
+    TCairoFonts.FCustom.TryExtract(Descriptor, LUnused);
+  if FHandle <> nil then
+    cairo_scaled_font_destroy(FHandle);
+  if FFtFace = nil then
+    FreeAndNil(FData); // в противном случае оно прибьется в FreeFtFace
   inherited Destroy;
 end;
 
-class procedure TCairoFontFace.FreeFtFace(AFace: PFT_Face); cdecl;
+class procedure TCairoFontFace.FreeFtFace(AData: PUserData); cdecl;
 begin
   // FT_Done_FreeType автоматически прибьёт все открытые им FtFace-ы.
   // Если шрифт попал в кэш-пул cairo, то прибиваться он будет при финализации
   // библиотеки, которая происходит сильно позже вызова FT_Done_FreeType из нашего кода.
   if TCairoFonts.LibraryHandle <> nil then
-    FT_Done_Face(AFace);
+    FT_Done_Face(AData^.Key);
+  if AData.Value <> nil then
+    AData.Value.Free;
+  Dispose(AData);
 end;
 
 procedure TCairoFontFace.Select(ACairo: Pcairo_t);
@@ -679,16 +745,21 @@ class constructor TCairoFonts.Create;
 begin
   FLock := TACLCriticalSection.Create;
   FSubstitutionPos := 1;
+{$IFDEF LINUX}
+  FOldProc := TACLFontRepository.RegisterCustomFontProc;
+  TACLFontRepository.RegisterCustomFontProc := RegisterCustomFont;
+  FCustom := TCairoFontFaceIndex.Create([doOwnsValues], TCairoFontFaceDescriptorComparer.Default);
+{$ENDIF}
 end;
 
 class destructor TCairoFonts.Destroy;
 begin
+{$IFDEF LINUX}
+  TACLFontRepository.RegisterCustomFontProc := FOldProc;
+  FreeAndNil(FCustom);
+{$ENDIF}
   FreeAndNil(FGlyphSubstitutions);
   FreeAndNil(FCache);
-  if FMeasurer <> nil then
-    cairo_destroy(FMeasurer);
-  if FMeasurerSurface <> nil then
-    cairo_surface_destroy(FMeasurerSurface);
   if FLibrary <> nil then
   try
   {$IFDEF LINUX}
@@ -756,36 +827,15 @@ begin
   Result := FDefaultFontSize;
 end;
 
-class function TCairoFonts.MeasurerContext: Pcairo_t;
-begin
-  CheckIsMainThread;
-
-  if (FMeasurer <> nil) and (cairo_status(FMeasurer) <> CAIRO_STATUS_SUCCESS) then
-  begin
-    cairo_destroy(FMeasurer);
-    if FMeasurerSurface <> nil then
-      cairo_surface_destroy(FMeasurerSurface);
-    FMeasurerSurface := nil;
-    FMeasurer := nil;
-  end;
-
-  if FMeasurer = nil then
-  begin
-  {$IFDEF LCLGtk3} // CAIRO_HINT_METRICS_ON требует контекст реального окна
-    FMeasurer := Pcairo_t(gdk_cairo_create(gdk_get_default_root_window));
-  {$ELSE}
-    FMeasurerSurface := cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
-    FMeasurer := cairo_create(FMeasurerSurface);
-  {$ENDIF}
-  end;
-  Result := FMeasurer;
-end;
-
 class function TCairoFonts.Get(const AFont: TCairoFontFaceDescriptor): TCairoFontFace;
 var
   LFaceDescriptor: TCairoFontFaceDescriptor;
 begin
   EnsureInit;
+{$IFDEF LINUX}
+  if FCustom.TryGetValue(AFont, Result) then
+    Exit(Result);
+{$ENDIF}
   if not FCache.Get(AFont, Result) then
   begin
     LFaceDescriptor := AFont;
@@ -795,6 +845,25 @@ begin
     FCache.Add(AFont, Result);
   end;
 end;
+
+{$IFDEF LINUX}
+class procedure TCairoFonts.RegisterCustomFont(
+  AHandles: TACLObjectList; const AName: string; AData: TMemoryStream);
+var
+  LFace: TCairoFontFace;
+begin
+  EnsureInit;
+  try
+    LFace := TCairoFontFace.Create(AData);
+    if FCustom.AddIfAbsent(LFace.Descriptor, LFace) then
+      AHandles.Add(LFace)
+    else
+      LFace.Free;
+  except
+    // do nothing
+  end;
+end;
+{$ENDIF}
 
 class function TCairoFonts.Select(ACairo: Pcairo_t; AFont: TFont): TCairoFontFace;
 begin
