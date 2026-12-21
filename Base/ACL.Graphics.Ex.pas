@@ -1281,9 +1281,8 @@ begin
         Yi := X;
         if Yp > 0 then
           Inc(Yi, Yp);
-        //if I < Hi then
-        //  Inc(Yp, AWidth);
-        Inc(Yp, AWidth);
+        if I < Hi then
+          Inc(Yp, AWidth);
 
         LStack^.R := R[Yi];
         LStack^.G := G[Yi];
