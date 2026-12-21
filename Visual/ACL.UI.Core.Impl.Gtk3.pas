@@ -813,6 +813,12 @@ begin
     FInputTargetWnd := AControl;
     FInputTargetWnd.FreeNotification(FFreeNotifier);
     FInputTarget := TGtk3Widget(AControl.Handle).GetContainerWidget;
+    if GTK3WidgetSet.IMContext <> nil then
+    begin
+      gtk_im_context_focus_out(Gtk3WidgetSet.IMContext);
+      gtk_im_context_set_client_window(Gtk3WidgetSet.IMContext, nil);
+      GTK3WidgetSet.IMTarget := nil;
+    end;
   end;
   HandlerInit;
 end;

@@ -601,6 +601,7 @@ type
 
     if (FHandle <> nil) and not (csDestroying in Owner.ComponentState) then
     begin
+      FActualMenu.Items.RethinkLines;
       LDefaultItem := FActualMenu.Items.DefaultItem;
       if LDefaultItem = nil then
         LDefaultItem := FActualMenu.Items.FirstVisible;

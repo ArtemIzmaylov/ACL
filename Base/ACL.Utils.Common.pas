@@ -1026,7 +1026,6 @@ var
   LError: string;
   LErrorCapacity: Integer;
   LErrorLength: Integer;
-  LExitCode: Integer;
   LOutput: string;
   LOutputCapacity: Integer;
   LOutputLength: Integer;

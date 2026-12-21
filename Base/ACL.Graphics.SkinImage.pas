@@ -247,7 +247,7 @@ type
     property BitCount: Integer read FBitCount;
     property Bits: PACLPixel32 read FBits;
     property BitsState: TACLSkinImageBitsState read FBitsState;
-    property ChangeSerial: TGUID read FChangeSerial;
+    property ChangeSerial: TGUID read FChangeSerial write FChangeSerial;
   {$IFDEF ACL_SKINIMAGE_CACHE_HBITMAP}
     property Handle: HBITMAP read FHandle;
   {$ENDIF}
