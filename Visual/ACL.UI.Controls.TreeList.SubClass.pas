@@ -5936,6 +5936,9 @@ end;
 
 function TACLTreeListSubClass.GetNextColumn(out AColumn: TACLTreeListColumn): Boolean;
 begin
+  if not (FocusedObject is TACLTreeListNode) then
+    Exit(False);
+
   if FocusedColumn <> nil then
     AColumn := FocusedColumn
   else if Columns.Count > 0 then
