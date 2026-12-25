@@ -72,6 +72,12 @@ const
   E_POINTER = Winapi.Windows.E_POINTER;
 
   SEM_FAILCRITICALERRORS = Winapi.Windows.SEM_FAILCRITICALERRORS;
+
+  ERROR_ALREADY_EXISTS    = Winapi.Windows.ERROR_ALREADY_EXISTS;
+  ERROR_HANDLE_DISK_FULL  = Winapi.Windows.ERROR_HANDLE_DISK_FULL;
+  ERROR_PATH_NOT_FOUND    = Winapi.Windows.ERROR_PATH_NOT_FOUND;
+  ERROR_SHARING_VIOLATION = Winapi.Windows.ERROR_SHARING_VIOLATION;
+  ERROR_WRITE_FAULT       = Winapi.Windows.ERROR_WRITE_FAULT;
 {$ELSE}
   E_ABORT = HRESULT($80004004);
   E_ACCESSDENIED = HRESULT($80070005);
@@ -84,6 +90,12 @@ const
   E_POINTER = HRESULT($80004003);
 
   SEM_FAILCRITICALERRORS = 0; // just a stub
+
+  ERROR_ALREADY_EXISTS    = 183;
+  ERROR_HANDLE_DISK_FULL  = 39;
+  ERROR_PATH_NOT_FOUND    = 3;
+  ERROR_SHARING_VIOLATION = 32;
+  ERROR_WRITE_FAULT       = 29;
 {$ENDIF}
 
 {$IFDEF FPC}
@@ -242,6 +254,7 @@ function acBoolToHRESULT(AValue: Boolean): HRESULT; inline;
 function acGenerateGUID: string;
 function acLastSystemErrorMessage: string;
 function acLastSystemErrorHRESULT: HRESULT;
+function acSystemErrorMessage(ACode: Integer): string;
 function acObjectUID(AObject: TObject): string;
 function acSetThreadErrorMode(Mode: DWORD): DWORD; // MSWINDOWS only!
 procedure FreeMemAndNil(var P);
@@ -716,6 +729,25 @@ begin
   else
 {$ENDIF}
     Result := E_FAIL;
+end;
+
+function acSystemErrorMessage(ACode: Integer): string;
+begin
+{$IFNDEF MSWINDOWS}
+  case ACode of
+    ERROR_ALREADY_EXISTS:
+      Exit('File with that name is already exists');
+    ERROR_SHARING_VIOLATION:
+      Exit('The process cannot access the file because it is being used by another process');
+    ERROR_PATH_NOT_FOUND:
+      Exit('The system cannot find the path specified');
+    ERROR_HANDLE_DISK_FULL:
+      Exit('The disk is full');
+    ERROR_WRITE_FAULT:
+      Exit('The system cannot write to the specified device');
+  end;
+{$ENDIF}
+  Result := SysErrorMessage(ACode);
 end;
 
 function acObjectUID(AObject: TObject): string;
